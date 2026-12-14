@@ -7,10 +7,9 @@ built to answer the question an imaging customer actually asks:
 **How old is the data by the time it reaches the ground, and what is making it
 that old?**
 
-## The result worth arguing about
+## Constellation size and delivery latency
 
-Adding satellites makes latency *worse*, not better, past about four
-spacecraft on a six-station network:
+Across the six constellation sizes tested on this six-station network, four spacecraft had the lowest median delivery latency (73 min). The 95th percentile was 162 min for both the two- and four-spacecraft runs. The table reports simulated outcomes over three days.
 
 | satellites | median latency | 95th percentile | passes available | contacts used | lost to conflict |
 |---|---|---|---|---|---|
@@ -21,33 +20,15 @@ spacecraft on a six-station network:
 | 8  | 148 min | 262 min | 1148 | 771 | 377 (33%) |
 | 12 | 371 min | 672 min | 1712 | 910 | 802 (47%) |
 
-The number of visible passes keeps rising linearly with the constellation.
-The number of *usable* contacts flattens out, because a ground station
-antenna serves one spacecraft at a time and a spacecraft talks to one station
-at a time. By twelve satellites, nearly half of all geometric opportunities
-are thrown away on contention, and every scene waits behind a longer queue.
+From four to twelve spacecraft, available passes rose from 570 to 1,712, while scheduled contacts rose from 422 to 910. The scheduler rejected 47% of candidate passes at twelve spacecraft, up from 26% at four. Median latency rose from 73 to 371 min. These counts distinguish a geometric opportunity from a contact the antennas can actually serve.
 
-The constraint is the ground segment, not the space segment. A twelve-
-satellite constellation on this network is paying for revisit it cannot
-deliver to the customer, and the fix is antennas, not spacecraft.
+In the station breakdown, Svalbard recorded 153 rejected passes and 90 scheduled contacts. Dubai had fewer opportunities in this simulation. To test whether a second antenna would relieve the bottleneck, rerun the same mission with antenna capacity as the only changed input.
 
-Contention is not spread evenly. Svalbard sees the most passes and therefore
-loses the most to conflict — 153 rejected against 90 used — while Dubai sits
-almost idle because a near-polar orbit rarely reaches it.
+## Ground network and acquisition rate
 
-## Two more results
+**Station coverage.** Expanding the three-station network to six stations reduced median latency from 117 to 93 min and added four contact-hours over three days. This comparison measures the combined effect of adding three sites. It does not isolate the effect of any one station or its latitude.
 
-**Mid-latitude stations are worth less than they look.** Adding Dubai and the
-two southern stations to a three-station polar network improves median
-latency from 117 to 93 minutes and adds 4 contact-hours over three days. Real,
-but modest: a sun-synchronous orbit is geometrically biased toward the poles,
-and that is where the capacity is.
-
-**Latency does not degrade gracefully.** Between six and eight scenes per
-orbit per satellite, median latency goes from 93 minutes to 458 and the system
-starts dropping acquisitions for lack of storage. That is the signature of a
-queue crossing its service rate; there is no gentle slope to operate on, and a
-system tuned to sit just below the knee has no margin for a station outage.
+**Onboard storage.** Raising acquisitions from six to eight scenes per orbit per satellite increased median latency from 93 to 458 min. The share of dropped scenes rose from zero to 1.5%. Report both measures together because undelivered scenes cannot have an observed delivery time.
 
 | scenes/orbit/sat | median | p95 | dropped |
 |---|---|---|---|
