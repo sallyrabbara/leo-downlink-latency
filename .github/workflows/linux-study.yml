@@ -1,0 +1,58 @@
+name: Linux study
+
+on:
+  push:
+    paths:
+      - '*.py'
+      - 'requirements.txt'
+      - '.github/workflows/linux-study.yml'
+  pull_request:
+    paths:
+      - '*.py'
+      - 'requirements.txt'
+      - '.github/workflows/linux-study.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install study dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run the four reference studies
+        run: python run_study.py | tee study-summary.txt
+        shell: bash
+      - name: Check that each figure is a readable SVG
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          figures = (
+              'latency_vs_satellites.svg',
+              'network_comparison.svg',
+              'tasking_load.svg',
+              'station_utilisation.svg',
+          )
+          for name in figures:
+              path = Path('results') / name
+              if ElementTree.parse(path).getroot().tag != '{http://www.w3.org/2000/svg}svg':
+                  raise ValueError(f'Expected an SVG document at {path}')
+              print(f'Checked {path}')
+          PY
+      - name: Upload figures and summary tables
+        uses: actions/upload-artifact@v4
+        with:
+          name: leo-downlink-study
+          path: |
+            results/*.svg
+            study-summary.txt
+          if-no-files-found: error
