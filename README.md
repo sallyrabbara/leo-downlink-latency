@@ -95,16 +95,21 @@ counted rather than discarded.
    hundred metres of ground position, irrelevant for access windows,
    relevant if you tried to use this for pointing.
 
-## Running it
+## Reproduce the study on Linux
+
+The reference workflow uses Ubuntu 24.04 and Python 3.12. The study runs headlessly and prints four summary tables. From a terminal with Git, Python 3.12 and the Python venv module installed, run:
 
 ```bash
-pip install -r requirements.txt
-python run_study.py
+git clone https://github.com/sallyrabbara/leo-downlink-latency.git
+cd leo-downlink-latency
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python run_study.py
 ```
 
-Prints the four summary tables above and writes four SVG figures into
-`results/`, and takes a couple of minutes. The figures are generated rather
-than committed, so they always match the code that produced them.
+Open `results/latency_vs_satellites.svg` to compare median and 95th-percentile latency across constellation sizes. The other three SVGs cover station networks, acquisition rate and antenna utilisation.
+
+The [Linux study workflow](https://github.com/sallyrabbara/leo-downlink-latency/actions/workflows/linux-study.yml) runs the same script after code or dependency changes. It parses all four SVGs and publishes them with the console tables in the **leo-downlink-study** artifact. This checks execution and figure generation. The [model limitations](#limitations) describe how to interpret the simulated results.
 
 ## Files
 
