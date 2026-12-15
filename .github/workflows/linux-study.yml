@@ -27,6 +27,8 @@ jobs:
           python-version: '3.12'
       - name: Install study dependencies
         run: python -m pip install -r requirements.txt
+      - name: Check delivery replay against hand calculations
+        run: python -m unittest -v test_replay
       - name: Run the four reference studies
         run: python run_study.py | tee study-summary.txt
         shell: bash
