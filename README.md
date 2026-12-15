@@ -7,6 +7,21 @@ built to answer the question an imaging customer actually asks:
 **How old is the data by the time it reaches the ground, and what is making it
 that old?**
 
+## Replay incident: the second run delivered an image too early
+
+A repeatability check exposed a queue-state defect. In this synthetic case a 1 GB image is acquired at time zero. Contact opens at 20 s at a fixed 800 Mb/s. Sending 8 gigabits takes 10 s, so the earliest delivery is **30 s**. Replaying the same plan used to report **20 s**, as if the entire image had arrived the moment contact opened.
+
+| Test case | Expected delivery | Before fix, on replay | After fix, on replay |
+|---|---:|---:|---:|
+| One contact from 20–35 s | 30 s | 20 s | 30 s |
+| Contact from 20–25 s, then 40–50 s | 45 s | 25 s | 45 s |
+
+**Diagnosis.** The simulator put the caller’s image object directly into its FIFO queue. A run reduced the number of bits on that object. The next run inherited the earlier transfer. In the split-contact case, the first five seconds can transmit only half the image. Delivery must wait for the second contact.
+
+**Shift handover.** Treat earlier comparisons that reused the same acquisition objects as suspect. Rerun those comparisons with the fix. Each queue now owns its transfer state. A partial scene remains in the queue between contacts within a run, and a new run starts from the supplied plan. The tests also check that a run with no completed delivery reports an undefined median.
+
+From the Linux environment below, run `.venv/bin/python -m unittest -v test_replay`. [Regression tests](test_replay.py) · [Baseline failure](https://github.com/sallyrabbara/leo-downlink-latency/actions/runs/49552867114) · [Ubuntu run after the fix](https://github.com/sallyrabbara/leo-downlink-latency/actions/runs/49552960710)
+
 ## Constellation size and delivery latency
 
 Across the six constellation sizes tested on this six-station network, four spacecraft had the lowest median delivery latency (73 min). The 95th percentile was 162 min for both the two- and four-spacecraft runs. The table reports simulated outcomes over three days.
