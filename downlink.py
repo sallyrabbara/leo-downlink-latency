@@ -15,6 +15,7 @@ Latency, not raw capacity, is the number an imaging customer feels.
 from __future__ import annotations
 
 import math
+from copy import copy
 from dataclasses import dataclass, field
 
 from orbits import GroundStation, Pass
@@ -195,7 +196,8 @@ def simulate(
     the right policy when latency is the metric. When storage fills, new
     acquisitions are dropped rather than overwriting old ones -- the
     conservative choice, and it makes storage pressure visible in the drop
-    count instead of hiding it in the latency tail.
+    count instead of hiding it in the latency tail. Each queue owns its
+    transfer state, so callers can replay the same acquisition plan.
     """
     res = SimResult()
     queues: dict[int, list[Acquisition]] = {}
@@ -217,7 +219,7 @@ def simulate(
                 res.dropped += 1
                 continue
             stored_gb[a.satellite] = used + a.size_gb
-            queues.setdefault(a.satellite, []).append(a)
+            queues.setdefault(a.satellite, []).append(copy(a))
             res.peak_storage_gb = max(res.peak_storage_gb,
                                       stored_gb[a.satellite])
             res.storage_trace.append((time_s, stored_gb[a.satellite]))
