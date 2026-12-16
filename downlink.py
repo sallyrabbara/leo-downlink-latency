@@ -170,6 +170,8 @@ class SimResult:
     contact_seconds: float = 0.0
     rejected_passes: int = 0
     downlinked_gb: float = 0.0
+    stranded: int = 0
+    stranded_gb: float = 0.0
 
     def percentile(self, q: float) -> float:
         if not self.latencies_s:
@@ -255,6 +257,17 @@ def simulate(
                     queue.pop(0)
                     res.storage_trace.append(
                         (t, stored_gb[head.satellite]))
+
+    # Whatever is still in a queue when the run ends never reached the
+    # ground. Without this the ledger does not close: a simulation that ends
+    # during a station outage reports neither a downlink nor a drop for that
+    # data, and it silently disappears. A partially transmitted scene counts
+    # as stranded in full, because half a scene is not a deliverable product
+    # -- the bits already sent are wasted contact time, not delivered data.
+    for queue in queues.values():
+        for item in queue:
+            res.stranded += 1
+            res.stranded_gb += item.size_gb
 
     res.rejected_passes = len(rejected) if rejected else 0
     return res
