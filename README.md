@@ -20,7 +20,7 @@ A repeatability check exposed a queue-state defect. In this synthetic case a 1 G
 
 **Shift handover.** Treat earlier comparisons that reused the same acquisition objects as suspect. Rerun those comparisons with the fix. Each queue now owns its transfer state. A partial scene remains in the queue between contacts within a run, and a new run starts from the supplied plan. The tests also check that a run with no completed delivery reports an undefined median.
 
-From the Linux environment below, run `.venv/bin/python -m unittest -v test_replay`. [Regression tests](test_replay.py) · [Baseline failure](https://github.com/sallyrabbara/leo-downlink-latency/actions/runs/49552867114) · [Ubuntu run after the fix](https://github.com/sallyrabbara/leo-downlink-latency/actions/runs/49552960710)
+From the Linux environment below, run `.venv/bin/python -m unittest discover -v -p 'test_*.py'`. [Replay tests](test_replay.py) · [Outage tests](test_outage.py) · [Baseline failure](https://github.com/sallyrabbara/leo-downlink-latency/actions/runs/49552867114) · [Ubuntu run after the fix](https://github.com/sallyrabbara/leo-downlink-latency/actions/runs/49552960710)
 
 ## Constellation size and delivery latency
 
@@ -34,6 +34,34 @@ Across the six constellation sizes tested on this six-station network, four spac
 | 6  | 93 min  | 174 min | 856  | 605 | 251 (29%) |
 | 8  | 148 min | 262 min | 1148 | 771 | 377 (33%) |
 | 12 | 371 min | 672 min | 1712 | 910 | 802 (47%) |
+
+### What the median leaves out
+
+A latency is only recorded for a scene that reaches the ground, so every
+figure in the table above describes the delivered subset and is silent about
+the rest. Over a fixed three-day window some data is still on board when the
+run ends. Counting it changes how the larger constellations read:
+
+| satellites | acquired | delivered | still on board at the end |
+|---|---|---|---|
+| 1 | 271 | 268 | 3 (1.1%) |
+| 6 | 1626 | 1598 | 28 (1.7%) |
+| 12 | 3252 | 2735 | **517 (15.9%)** |
+
+The twelve-spacecraft case does not merely deliver late at a 371 min median.
+About one scene in six never arrives inside the window at all, and those are
+by construction the ones that waited longest, so they are exactly the scenes
+the median excludes. The direction of the headline result is unchanged — the
+ground segment, not the space segment, is the constraint — but the size of
+the penalty is understated by reading latency alone.
+
+`simulate` now reports `stranded` and `stranded_gb` alongside `downlinked`
+and `dropped`, so every acquisition lands in exactly one of three states and
+the ledger closes: `acquired == downlinked + dropped + stranded`. A partially
+transmitted scene counts as stranded in full, because half a scene is not a
+deliverable product. [Outage tests](test_outage.py) assert that ledger, check
+that nothing is timestamped as delivered inside a synthetic no-contact
+interval, and pin the FIFO ordering the reconstruction depends on.
 
 From four to twelve spacecraft, available passes rose from 570 to 1,712, while scheduled contacts rose from 422 to 910. The scheduler rejected 47% of candidate passes at twelve spacecraft, up from 26% at four. Median latency rose from 73 to 371 min. These counts distinguish a geometric opportunity from a contact the antennas can actually serve.
 
