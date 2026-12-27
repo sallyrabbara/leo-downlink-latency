@@ -1,5 +1,8 @@
 # LEO imaging constellation: downlink capacity and data latency
 
+[![checks](https://github.com/sallyrabbara/leo-downlink-latency/actions/workflows/linux-study.yml/badge.svg)](https://github.com/sallyrabbara/leo-downlink-latency/actions/workflows/linux-study.yml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 A ground-segment model for a sun-synchronous imaging constellation. SGP4
 propagation, real station geometry, antenna contention, and a FIFO data queue,
 built to answer the question an imaging customer actually asks:
@@ -156,10 +159,10 @@ or staff. Treat it as a floor.
 
 Svalbard discards more geometry than it uses, and at 47.2° mean elevation
 those are the best passes in the network. It accounts for **61% of every
-contact the network loses**. A second antenna at a site already built is
-billed at the same rate per minute as the first and serves passes the network
-has already earned; a seventh site is billed the same and competes for passes
-the network can already see.
+contact the network loses**. That suggested a second antenna at a site
+already built should beat a seventh site, since the antenna competes for
+nothing. `antennas.py` tests that rather than leaving it asserted, and the
+answer is only half what was claimed — see below.
 
 Dubai is the opposite signature: cheap, and contended once in three days.
 That is what a site a sun-synchronous constellation barely passes over looks
@@ -174,6 +177,40 @@ latency figures are **pessimistic rather than optimistic** — the safer
 direction for a capacity study. The X-band Earth-exploration allocation is
 8025–8400 MHz, 375 MHz shared across operators, so a faster link is not
 simply there for the asking.
+
+## Another antenna, or another site?
+
+The scheduler modelled exactly one antenna per station, so the question could
+not be put to it. It now takes an antenna count per site, and `antennas.py`
+runs the comparison against a real seventh candidate (Fairbanks, the Alaska
+Satellite Facility).
+
+**Twelve satellites**, where contention is worst:
+
+| case | median | stranded | cost | min saved per $1k |
+|---|---|---|---|---|
+| baseline: 6 sites, 1 antenna | 370.9 min | 517 | $135,908 | — |
+| **A: 2nd antenna at Svalbard** | **183.4 min** | **143** | $151,389 | **12.1** |
+| B: 7th site (Fairbanks) | 166.2 min | 199 | $158,549 | 9.0 |
+| A2: 3 antennas at Svalbard | 99.0 min | 102 | $160,774 | 10.9 |
+| A3: 2nd at the busiest three | **90.9 min** | **81** | $173,662 | 7.4 |
+
+**One extra antenna at Svalbard halves the median** — 371 to 183 min — and
+cuts stranded scenes from 517 to 143. It is the largest single result in this
+repository, and it buys no new geometry at all: it stops the network throwing
+away passes it already had.
+
+**The earlier claim was too strong, though.** At six satellites the seventh
+site gives the better absolute median (74.0 against 77.5 min), because a
+lightly contended network values new geometry above relieved geometry. The
+antenna wins on cost-efficiency at both sizes, and the absolute gap nearly
+closes by twelve — 166.2 against 183.4 min, for 46% more spend.
+
+One caveat the cost column cannot carry: antenna time bills the same per
+minute wherever it is served, so this compares operating expenditure and says
+nothing about capital. Building a second antenna at an existing site and a
+first antenna at a new site are not the same project, and nothing here models
+construction.
 
 ## Limitations
 
@@ -220,3 +257,4 @@ The [Linux study workflow](https://github.com/sallyrabbara/leo-downlink-latency/
 | `run_study.py` | the four studies and their figures |
 | `verify.py` | reproduces every number quoted above from a clean run; exits non-zero on drift |
 | `economics.py` | published antenna prices against the simulated contact time; its own checks |
+| `antennas.py` | another antenna or another site? runs both; its own checks |
