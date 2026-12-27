@@ -31,6 +31,8 @@ jobs:
         run: python -m unittest discover -v -p 'test_*.py'
       - name: Reproduce every number quoted in the README
         run: python verify.py
+      - name: Price the ground segment
+        run: python economics.py
       - name: Run the four reference studies
         run: python run_study.py | tee study-summary.txt
         shell: bash
