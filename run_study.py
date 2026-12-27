@@ -199,12 +199,17 @@ def main():
 
     counts, rows, p1 = figure_latency_vs_satellites()
     print("\n[1] Latency vs constellation size (full 6-station network)")
+    # Report stranded alongside dropped. Reporting drops on their own makes
+    # this table read 0.0% at every size, which looks like a system losing
+    # nothing -- while at twelve spacecraft 517 of 3,252 scenes are still
+    # sitting onboard when the run ends and never reach the ground at all.
     print(f"    {'sats':>5} {'median':>9} {'p95':>9} {'dropped':>9} "
-          f"{'passes':>8} {'used':>6} {'lost':>6}")
+          f"{'stranded':>10} {'passes':>8} {'used':>6} {'lost':>6}")
     for n, res, npass, ncon, nrej in rows:
         print(f"    {n:5d} {res.percentile(0.5)/60:8.1f}m "
               f"{res.percentile(0.95)/60:8.1f}m "
               f"{100*res.dropped/max(res.acquired,1):8.1f}% "
+              f"{100*res.stranded/max(res.acquired,1):9.1f}% "
               f"{npass:8d} {ncon:6d} {nrej:6d}")
     print(f"    -> {p1}")
 
