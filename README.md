@@ -29,7 +29,7 @@ Across the six constellation sizes tested on this six-station network, four spac
 | satellites | median latency | 95th percentile | passes available | contacts used | lost to conflict |
 |---|---|---|---|---|---|
 | 1  | 87 min  | 164 min | 146  | 108 | 38 (26%) |
-| 2  | 76 min  | 162 min | 285  | 211 | 74 (26%) |
+| 2  | 75 min  | 162 min | 285  | 211 | 74 (26%) |
 | 4  | **73 min** | 162 min | 570  | 422 | 148 (26%) |
 | 6  | 93 min  | 174 min | 856  | 605 | 251 (29%) |
 | 8  | 148 min | 262 min | 1148 | 771 | 377 (33%) |
@@ -47,6 +47,10 @@ run ends. Counting it changes how the larger constellations read:
 | 1 | 271 | 268 | 3 (1.1%) |
 | 6 | 1626 | 1598 | 28 (1.7%) |
 | 12 | 3252 | 2735 | **517 (15.9%)** |
+
+`run_study.py` reports stranded scenes next to dropped ones for this
+reason. Dropped stays at 0.0% across every constellation size here, so a
+drop-only summary would report no loss at all.
 
 The twelve-spacecraft case does not merely deliver late at a 371 min median.
 About one scene in six never arrives inside the window at all, and those are
@@ -161,3 +165,4 @@ The [Linux study workflow](https://github.com/sallyrabbara/leo-downlink-latency/
 | `orbits.py` | SGP4 setup, frame conversion, station geometry, pass finding |
 | `downlink.py` | link model, tasking, contact scheduling, queue simulation |
 | `run_study.py` | the four studies and their figures |
+| `verify.py` | reproduces every number quoted above from a clean run; exits non-zero on drift |
