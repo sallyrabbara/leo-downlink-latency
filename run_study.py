@@ -44,14 +44,14 @@ POLAR_ONLY = [s for s in DEFAULT_NETWORK if abs(s.lat_deg) > 45.0]
 
 
 def run_case(n_sats, stations, scenes_per_orbit=SCENES_PER_ORBIT,
-             storage_gb=STORAGE_GB, link=None, step_s=20.0):
+             storage_gb=STORAGE_GB, link=None, step_s=20.0, antennas=None):
     link = link or LinkModel(reference_range_km=ALTITUDE_KM)
     sats = build_constellation(
         n_planes=max(1, n_sats // 2), sats_per_plane=2 if n_sats > 1 else 1,
         altitude_km=ALTITUDE_KM, epoch_jd=EPOCH_JD,
     )[:n_sats]
     passes = find_passes(sats, stations, EPOCH_JD, DURATION_S, step_s=step_s)
-    contacts, rejected = schedule_contacts(passes)
+    contacts, rejected = schedule_contacts(passes, antennas=antennas)
     acqs = build_tasking(len(sats), DURATION_S, scenes_per_orbit, SCENE_GB)
     res = simulate(acqs, contacts, {s.name: s for s in stations},
                    link, storage_gb, rejected)
