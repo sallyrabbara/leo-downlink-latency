@@ -118,6 +118,7 @@ def schedule_contacts(
     passes: list[Pass],
     setup_s: float = 60.0,
     teardown_s: float = 30.0,
+    antennas: dict[str, int] | None = None,
 ) -> tuple[list[Contact], list[Pass]]:
     """Greedy first-come-first-served scheduling with conflict rejection.
 
@@ -126,13 +127,21 @@ def schedule_contacts(
     bracket each contact, representing acquisition of signal and the slew to
     the next target.
 
+    `antennas` maps a station name to how many antennas it has; any station
+    not listed has one. A site with more than one antenna can serve that many
+    satellites at once, which is a different thing from having more sites:
+    the extra antenna competes for nothing, because the passes it serves are
+    ones this station could already see and was turning away.
+
     Greedy FCFS is deliberately simple and is not optimal -- a scheduler that
     looked ahead and preferred high-elevation passes would do better. The gap
     between this and optimal is itself a result worth knowing, so the
     rejected list is returned rather than discarded.
     """
+    antennas = antennas or {}
     sat_busy_until: dict[int, float] = {}
-    station_busy_until: dict[str, float] = {}
+    # One busy-until time per antenna at each station.
+    station_slots: dict[str, list[float]] = {}
     accepted: list[Contact] = []
     rejected: list[Pass] = []
 
@@ -143,14 +152,23 @@ def schedule_contacts(
             rejected.append(p)
             continue
 
-        if (usable_start < sat_busy_until.get(p.satellite, -1e18)
-                or usable_start < station_busy_until.get(p.station, -1e18)):
+        if usable_start < sat_busy_until.get(p.satellite, -1e18):
             rejected.append(p)
             continue
 
+        slots = station_slots.setdefault(
+            p.station, [-1e18] * max(1, antennas.get(p.station, 1)))
+        free = [i for i, busy_until in enumerate(slots) if usable_start >= busy_until]
+        if not free:
+            rejected.append(p)
+            continue
+
+        # Take the antenna idle longest, so load spreads rather than piling
+        # onto the first slot.
+        slot = min(free, key=lambda i: slots[i])
         accepted.append(Contact(p, usable_start, usable_end))
         sat_busy_until[p.satellite] = p.end_s
-        station_busy_until[p.station] = p.end_s
+        slots[slot] = p.end_s
 
     return accepted, rejected
 
