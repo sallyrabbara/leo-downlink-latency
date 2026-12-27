@@ -122,6 +122,59 @@ away a large and real part of downlink capacity.
 antenna per station, one downlink per spacecraft, with rejected passes
 counted rather than discarded.
 
+## What the antenna time costs
+
+The study picks six ground stations and never says why six, or why those six.
+`economics.py` puts published AWS Ground Station rates against the simulated
+contact time. Wideband X-band is **$22/min on demand, $10/min reserved**.
+
+| sats | contact | on demand | $/scene delivered | median |
+|---|---|---|---|---|
+| 1 | 11.3 h | $14,915 | $56 | 87 min |
+| 4 | 44.9 h | $59,271 | $56 | 73 min |
+| 6 | 65.9 h | $86,990 | $54 | 93 min |
+| 12 | 103.0 h | $135,908 | $50 | 371 min |
+
+Cost per delivered scene is nearly flat, so **ground cost is not what makes a
+large constellation hard**. Latency is. Twelve spacecraft cost 2.3x the
+antenna spend of four and deliver at five times the median.
+
+At six spacecraft the network runs about **$10.6M a year on demand, $4.8M
+reserved** — antenna time only, no spacecraft, launch, processing, licensing
+or staff. Treat it as a floor.
+
+### The binding constraint is antennas, not sites
+
+| station | used | lost to conflict | hours | cost | mean elevation |
+|---|---|---|---|---|---|
+| **Svalbard** | 90 | **153** | 11.0 h | $14,498 | **47.2°** |
+| Tromso | 114 | 75 | 12.6 h | $16,666 | 28.7° |
+| Inuvik | 161 | 19 | 18.5 h | $24,378 | 31.6° |
+| Punta Arenas | 101 | 1 | 10.7 h | $14,151 | 29.8° |
+| Awarua | 86 | 2 | 9.0 h | $11,928 | 29.4° |
+| Dubai | 53 | 1 | 4.1 h | $5,370 | 33.9° |
+
+Svalbard discards more geometry than it uses, and at 47.2° mean elevation
+those are the best passes in the network. It accounts for **61% of every
+contact the network loses**. A second antenna at a site already built is
+billed at the same rate per minute as the first and serves passes the network
+has already earned; a seventh site is billed the same and competes for passes
+the network can already see.
+
+Dubai is the opposite signature: cheap, and contended once in three days.
+That is what a site a sun-synchronous constellation barely passes over looks
+like. It earns its keep without relieving anything.
+
+### Is 300 Mb/s fair?
+
+Nothing here justified the assumed link rate either. Flown X-band payload
+downlinks: Sentinel-2 at 560 Mb/s, Sentinel-1/-3 at 520, the Landsat Ground
+Network at roughly 384. The model's 300 Mb/s is below all of them, so its
+latency figures are **pessimistic rather than optimistic** — the safer
+direction for a capacity study. The X-band Earth-exploration allocation is
+8025–8400 MHz, 375 MHz shared across operators, so a faster link is not
+simply there for the asking.
+
 ## Limitations
 
 1. **The scheduler is greedy FCFS and is not optimal.** A planner that looked
@@ -166,3 +219,4 @@ The [Linux study workflow](https://github.com/sallyrabbara/leo-downlink-latency/
 | `downlink.py` | link model, tasking, contact scheduling, queue simulation |
 | `run_study.py` | the four studies and their figures |
 | `verify.py` | reproduces every number quoted above from a clean run; exits non-zero on drift |
+| `economics.py` | published antenna prices against the simulated contact time; its own checks |
