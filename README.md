@@ -38,6 +38,12 @@ Across the six constellation sizes tested on this six-station network, four spac
 | 8  | 148 min | 262 min | 1148 | 771 | 377 (33%) |
 | 12 | 371 min | 672 min | 1712 | 910 | 802 (47%) |
 
+**Every row above uses one constellation geometry, and that turns out to matter more
+than the fleet size does.** `run_case` built `n_sats // 2` planes of two satellites at
+550 km with no phasing offset, and nothing ever varied it. Searching the geometry
+properly cuts the twelve-satellite median from 368 min to 39 min. See
+[The geometry was never varied](#the-geometry-was-never-varied).
+
 ### What the median leaves out
 
 A latency is only recorded for a scene that reaches the ground, so every
@@ -212,6 +218,67 @@ nothing about capital. Building a second antenna at an existing site and a
 first antenna at a new site are not the same project, and nothing here models
 construction.
 
+## The geometry was never varied
+
+`constellation.py` enumerates the Walker design space that the study above never
+entered: the number of planes, the phasing offset between them, the altitude, and
+the span over which planes are spread in RAAN. 985 designs across three fleet sizes,
+each run through the same pipeline as every other number here.
+
+| fleet | baseline median | best found | change | stranded, best |
+|---|---|---|---|---|
+| 6  | 91.6 min   | 38.5 min | —58% | 1.2% |
+| 12 | 367.8 min  | 38.8 min | —89% | 1.1% |
+| 24 | 1045.9 min | 60.8 min | —94% | 1.3% |
+
+The baseline at twelve satellites strands 15.9% of everything it collects. The best
+design strands 1.1% and keeps the same six planes of two — only the phasing and the
+altitude differ.
+
+### So it was mostly the geometry, not saturation
+
+Growing the fleet from 6 to 24 costs **11.4×** in median latency on the baseline
+geometry, and **1.6×** once each size is allowed its own best geometry. Saturation is
+real — it does not fall to 1.0× — but it is a far smaller effect than the table at the
+top of this README implies. The headline there is a statement about one arrangement
+of satellites, not about constellation size.
+
+### Which change did the work
+
+| twelve satellites | median | vs baseline |
+|---|---|---|
+| baseline `6×2 F=0 550 km` | 367.8 min | — |
+| altitude only, 700 km | 136.2 min | 2.7× |
+| **phasing only, F=2** | **77.2 min** | **4.8×** |
+| both | 38.8 min | 9.5× |
+
+Phasing is the larger of the two and it costs nothing: it is where each satellite
+sits within its plane, not what you buy or launch. With `F=0` every plane runs in
+lockstep, so satellites reach the high-latitude stations together and queue for the
+same passes. `results/ground_track.svg` shows it — on the baseline all twelve start
+dots sit on the equator in six overlapping pairs; phased, they are spread from —60° to +60°.
+
+### Why there is no genetic algorithm here
+
+P must divide T, F is an integer below P, and altitude and RAAN span discretise, so
+the whole space is 985 designs — smaller than one generation of a decent population.
+Enumerating it exhaustively gives the true optimum over that discretisation for less
+compute than an evolutionary search would spend getting somewhere nearby with no
+bound on how close.
+
+### The metric could have been gamed
+
+`latencies_s` records delivered scenes only, so ranking designs on it alone rewards
+one that throws data away. Stranded scenes therefore enter the statistic at the time
+they had already been waiting when the run ended, and any design stranding more than
+5% of what it acquired is reported but cannot be selected. That waiting time is a
+lower bound, which is why the stranding limit is applied separately rather than
+trusted to the latency number.
+
+Search runs at a 60 s propagation step, about 1% on the percentiles; every winner is
+re-evaluated at the 20 s step used everywhere else, and that is what is reported
+above.
+
 ## Limitations
 
 1. **The scheduler is greedy FCFS and is not optimal.** A planner that looked
@@ -258,3 +325,4 @@ The [Linux study workflow](https://github.com/sallyrabbara/leo-downlink-latency/
 | `verify.py` | reproduces every number quoted above from a clean run; exits non-zero on drift |
 | `economics.py` | published antenna prices against the simulated contact time; its own checks |
 | `antennas.py` | another antenna or another site? runs both; its own checks |
+| `constellation.py` | searches the Walker geometry the study never varied; its own checks |
