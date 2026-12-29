@@ -35,6 +35,8 @@ jobs:
         run: python economics.py
       - name: Antennas versus sites
         run: python antennas.py
+      - name: Search the constellation geometry
+        run: python constellation.py --quick
       - name: Run the four reference studies
         run: python run_study.py | tee study-summary.txt
         shell: bash
@@ -49,6 +51,7 @@ jobs:
               'network_comparison.svg',
               'tasking_load.svg',
               'station_utilisation.svg',
+              'ground_track.svg',
           )
           for name in figures:
               path = Path('results') / name
