@@ -190,6 +190,11 @@ class SimResult:
     downlinked_gb: float = 0.0
     stranded: int = 0
     stranded_gb: float = 0.0
+    # How long each stranded scene had already been waiting when the run
+    # ended. A lower bound on its true latency, and the only way to compare
+    # designs fairly: latencies_s holds delivered scenes only, so a
+    # constellation that strands most of its data otherwise looks fast.
+    stranded_wait_s: list[float] = field(default_factory=list)
 
     def storage_trace_for(self, satellite: int) -> list[tuple[float, float]]:
         """Onboard occupancy history of one spacecraft, as (time_s, stored_gb).
@@ -293,6 +298,11 @@ def simulate(
                     res.storage_trace.append(
                         (t, head.satellite, stored_gb[head.satellite]))
 
+    # The run ends at the last thing that happens in it: the last contact to
+    # close, or the last acquisition if tasking outlives the contact plan.
+    end_of_run_s = max(
+        [c.end_s for c in contacts] + [a.time_s for a in acquisitions] + [0.0])
+
     # Whatever is still in a queue when the run ends never reached the
     # ground. Without this the ledger does not close: a simulation that ends
     # during a station outage reports neither a downlink nor a drop for that
@@ -303,6 +313,7 @@ def simulate(
         for item in queue:
             res.stranded += 1
             res.stranded_gb += item.size_gb
+            res.stranded_wait_s.append(end_of_run_s - item.time_s)
 
     res.rejected_passes = len(rejected) if rejected else 0
     return res
