@@ -1,3 +1,9 @@
 numpy>=1.24
 matplotlib>=3.7
 sgp4>=2.23
+
+# validate_geometry.py only. Two independent implementations used to check
+# the model: skyfield for the frame and look angles, pyorbital for the
+# propagator (it implements SGP4 itself rather than wrapping sgp4).
+skyfield>=1.46
+pyorbital>=1.8
