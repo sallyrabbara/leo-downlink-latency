@@ -31,6 +31,8 @@ jobs:
         run: python -m unittest discover -v -p 'test_*.py'
       - name: Reproduce every number quoted in the README
         run: python verify.py
+      - name: Check the pass geometry against Skyfield and an independent SGP4
+        run: python validate_geometry.py
       - name: Price the ground segment
         run: python economics.py
       - name: Antennas versus sites
