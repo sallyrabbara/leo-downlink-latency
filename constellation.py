@@ -78,7 +78,7 @@ import numpy as np
 
 import run_study
 from downlink import LinkModel
-from orbits import R_EARTH, build_satellite, propagate, teme_to_ecef
+from orbits import R_EARTH, build_satellite, propagate
 from run_study import (ALTITUDE_KM, DEFAULT_NETWORK, EPOCH_JD, RESULTS)
 
 # The discretisation. Altitudes span the usual sun-synchronous band; below
@@ -246,11 +246,12 @@ def ground_track_figure(baseline: Design, best: Design, path: str,
         colours = plt.get_cmap("viridis")(np.linspace(0.05, 0.88, len(sats)))
 
         for sat, colour in zip(sats, colours):
-            r_teme = propagate(sat, EPOCH_JD, times)
+            # propagate() already returns ECEF. Rotating again would spin the
+            # ground track by one more sidereal rotation.
+            ecef = propagate(sat, EPOCH_JD, times)
             lats, lons = [], []
             for i, t in enumerate(times):
-                lat, lon = _ecef_to_geodetic(
-                    teme_to_ecef(r_teme[i], EPOCH_JD + t / 86400.0, 0.0))
+                lat, lon = _ecef_to_geodetic(ecef[i])
                 lats.append(lat)
                 lons.append(lon)
             lons, lats = np.array(lons), np.array(lats)
