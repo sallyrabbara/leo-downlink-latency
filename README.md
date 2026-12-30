@@ -279,6 +279,128 @@ Search runs at a 60 s propagation step, about 1% on the percentiles; every winne
 re-evaluated at the 20 s step used everywhere else, and that is what is reported
 above.
 
+## Does it survive a different day, and a different network?
+
+A single geometry at a single epoch is one draw. `robustness.py` randomises the
+RAAN offset, the in-plane mean-anomaly offset and the ground-station subset over
+60 scenarios at each of two altitudes, and re-runs the whole pipeline.
+
+| altitude | median gain | IQR | worst | best | `F=0` was worst |
+|---|---|---|---|---|---|
+| 550 km | 4.47x | 2.48-4.94x | 1.32x | 7.87x | 47% of scenarios |
+| 700 km | 4.91x | 3.51-7.05x | 2.36x | 10.70x | 83% of scenarios |
+
+In all 120 scenario-altitudes a better phasing factor existed and improved median
+latency by more than 5%. Only `F=2` (101 of 120) and `F=5` (19 of 120) ever win.
+
+The gain here is `median(F=0)` divided by the minimum over all `F`, so it cannot
+fall below 1.0 by construction. The result is that the ratio is large and
+consistently large, not that phasing is never harmful -- this metric could not
+have shown that.
+
+### But it depends on where your ground stations are
+
+`networks.py` runs three six-site networks, 20 random orientations each.
+
+| network | median gain | scenarios improved | winner |
+|---|---|---|---|
+| polar (Svalbard, Tromso, Inuvik, ...) | 5.09x | 20/20 | `F=2` |
+| mid-latitude (Madrid, Miyun, Wallops, ...) | **1.00x** | **0/20** | `F=2` |
+| equatorial (Kourou, Malindi, Singapore, ...) | 1.40x | 20/20 | `F=1` |
+
+**The mid-latitude network shows no benefit at all.** `networks.py` exits non-zero
+on that case by design: the check encodes the claim the data refuted, so anyone
+re-running it sees the refutation rather than a passing suite.
+
+The reason is that a sun-synchronous constellation crosses a mid-latitude site at
+most once or twice a day per spacecraft, and the passes rarely overlap. With no
+contention to relieve, phasing has nothing to work on. The whole effect is a
+property of the *ground segment*, not of the constellation.
+
+## A screening number that predicts it without simulating
+
+If contention is the mechanism, the benefit should be predictable from pass
+geometry alone -- no link budget, no queue, no `F` evaluated. `theory.py` derives
+
+```
+    Pi = [ w(0) - min_F w(F) ] * rho
+```
+
+where `w` is the share of station visibility lost because the antenna is already
+busy (the *recoverable* overlap), and `rho` is the saturation of the busiest
+station: visibility demanded divided by antenna-time available.
+
+| network | `w(0)` | `min w` | recoverable | `rho` | `Pi` | measured |
+|---|---|---|---|---|---|---|
+| polar | 37.6% | 4.6% | 33.0% | 0.91 | 0.302 | 5.07x |
+| equatorial | 38.3% | 0.0% | 38.3% | 0.21 | 0.080 | 1.40x |
+| mid-latitude | 0.0% | 0.0% | 0.0% | 0.27 | 0.000 | 1.00x |
+
+Spearman 0.907 over 36 runs, and `Pi` varies by less than 0.003 across orientations within a network. `Pi` explains the mid-latitude null exactly -- nothing
+is recoverable there -- and it correctly ranks the equatorial network *below* the
+polar one despite its having **more** recoverable overlap, because so little of its
+antenna time is contested.
+
+It also reproduces a parity effect: in the mid-latitude network even `F` wastes 0%
+and odd `F` wastes 16%, and the equatorial network is exactly inverted, which is why
+`F=1` wins there and `F=2` everywhere else.
+
+### Trying to break it
+
+`generality.py` varies everything `Pi` is supposed to absorb -- fleet size, plane
+count, altitude and antenna count -- over 8 configurations, 3 randomised
+orientations each.
+
+| configuration | per plane | `rho` | recoverable | `Pi` | gain |
+|---|---|---|---|---|---|
+| `T=12 P=3` 550 km | 4 | 0.92 | 2.5% | 0.023 | 1.00x |
+| `T=8 P=4` 550 km | 2 | 0.61 | 17.8% | 0.108 | 1.85x |
+| `T=18 P=6` 550 km | 3 | 1.37 | 21.0% | 0.288 | 2.27x |
+| `T=12 P=6` 550 km | 2 | 0.91 | 33.3% | 0.304 | 5.11x |
+| `T=12 P=6` 700 km | 2 | 1.16 | 35.7% | 0.413 | 3.43x |
+| `T=12 P=12` 550 km | 1 | 0.91 | 60.9% | 0.558 | **13.98x** |
+| `T=12 P=6` + 2nd antenna at busiest | 2 | 0.72 | 29.4% | 0.212 | 2.74x |
+| `T=12 P=6` + 2 antennas everywhere | 2 | 0.46 | 11.4% | 0.052 | 1.25x |
+
+Spearman 0.938 over the 24 runs, spanning 1.00x to 13.98x.
+
+**The prediction that could have killed it.** `Pi` carries the antenna count twice:
+`rho` has it in the denominator, and `w` falls when a second antenna can serve a
+second spacecraft instead of leaving it to wait. So the criterion predicts that
+*adding ground hardware should destroy the value of phasing* -- an intervention
+nobody would reach for to fix a phasing problem, and cheap to test. Fitting second
+antennas throughout the network takes the benefit from 5.11x to 1.25x, and `Pi`
+tracked it from 0.304 to 0.052 without running the queue once.
+
+**Why the trap bites hardest on modern constellations.** With `F=0` the fleet
+collapses onto as many distinct orbital phases as there are spacecraft per plane.
+At `T=12 P=3` that is four, which is not degenerate: only 2.5% of overlap is
+recoverable and the measured benefit is exactly 1.00x, which `Pi=0.023` called. At
+`T=12 P=12` it is one -- every spacecraft in lockstep -- and the penalty reaches
+14x. The constellations most exposed are those with fewest spacecraft per plane,
+which is the direction large constellations have moved.
+
+## Checking the orbital mechanics against other people's code
+
+Every number above rests on this repository's own propagation and look angles, so
+`validate_geometry.py` checks both against two independent implementations.
+
+| check | result |
+|---|---|
+| Elevation vs **Skyfield**, 25,920 samples | agrees to **0.0264 deg** above the mask |
+| Pass count vs Skyfield | 118 vs 118 |
+| Rise/set times vs Skyfield | **0.11 s** |
+| Position vs **pyorbital** (a separate SGP4 implementation, not a wrapper) | **0.012 mm** over 3 days, 864 samples |
+| TLE round-trip | 5.2 m |
+
+This found a real bug. The harness disagreed by 84 deg of elevation while pass times
+agreed to 0.11 s -- impossible unless something was wrong, because the same geometry
+decides both. `propagate()` already returns ECEF, and `constellation.py` was rotating
+its output through `teme_to_ecef` a second time, spinning the ground track by a full
+sidereal rotation. The published results were unaffected (`find_passes`,
+`schedule_contacts` and `simulate` never used that path) but the figure was wrong,
+and it was on GitHub for a day. Fixed in `166ed0c`.
+
 ## Limitations
 
 1. **The scheduler is greedy FCFS and is not optimal.** A planner that looked
@@ -298,6 +420,19 @@ above.
 6. TEME→ECEF ignores polar motion and the equation of the equinoxes — a few
    hundred metres of ground position, irrelevant for access windows,
    relevant if you tried to use this for pointing.
+7. **`Pi` orders the benefit; it does not predict its magnitude.** No functional
+   form is fitted, and the straight line through three network points should not
+   be read as a calibration. Three orientations per configuration in
+   `generality.py` is few — the spread within a configuration is characterised in
+   `robustness.py`, not there.
+8. **Everything is sun-synchronous and circular**, against subsets of one ground
+   network. Inclined or eccentric constellations are untested, and the parity
+   effect in particular may be specific to sun-synchronous geometry.
+9. **Why `F=2` beats `F=5` is unexplained.** Measured at Svalbard over three days,
+   `F=5` spreads arrivals most evenly (12 distinct mean anomalies, arrival-gap
+   CoV 0.26, minimum gap 2.2 min) and `F=2` much less so (6 mean anomalies, CoV
+   0.45) — yet `F=2` wins. Mean-anomaly uniformity is therefore not what the
+   scheduler rewards, and `Pi` gets the ranking right without explaining it.
 
 ## Reproduce the study on Linux
 
@@ -326,3 +461,8 @@ The [Linux study workflow](https://github.com/sallyrabbara/leo-downlink-latency/
 | `economics.py` | published antenna prices against the simulated contact time; its own checks |
 | `antennas.py` | another antenna or another site? runs both; its own checks |
 | `constellation.py` | searches the Walker geometry the study never varied; its own checks |
+| `robustness.py` | 60 randomised scenarios x 2 altitudes; does the phasing result hold on another day? |
+| `networks.py` | polar vs mid-latitude vs equatorial ground networks; **exits non-zero on the mid-latitude case by design** |
+| `theory.py` | derives the screening number `Pi` and tests it against the measured benefit |
+| `generality.py` | tries to break `Pi` by varying fleet size, plane count, altitude and antenna count |
+| `validate_geometry.py` | checks propagation and look angles against Skyfield and pyorbital |
