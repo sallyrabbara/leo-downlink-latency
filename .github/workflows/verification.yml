@@ -1,0 +1,82 @@
+# The studies in linux-study.yml finish in a couple of minutes. These four do
+# not: theory.py takes about half an hour and generality.py about twenty
+# minutes, because both re-run the full pass-finding and queue pipeline across
+# many constellation geometries. Running them on every push would make a
+# one-line README fix cost an hour of compute, so they run on demand and once
+# a month instead.
+name: Verification studies
+
+on:
+  schedule:
+    # 04:17 on the 3rd of each month. An odd minute on purpose: the runners are
+    # busiest on the hour.
+    - cron: '17 4 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  studies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install study dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Does the phasing result hold on another day?
+        run: python robustness.py | tee robustness.txt
+        shell: bash
+
+      # networks.py exits non-zero on purpose. One of its checks asserts that
+      # correcting the phasing helps on a mid-latitude ground network, and the
+      # data refuted that: the gain there is 1.00x in 0 of 20 scenarios. The
+      # check was left in place and failing rather than deleted, so that anyone
+      # re-running the study meets the refutation instead of a green tick.
+      #
+      # This step therefore asserts the *specific* expected failure. If
+      # networks.py starts passing, or fails for some other reason, that is a
+      # real change and this step fails.
+      - name: Ground network dependence (expected to exit non-zero, see below)
+        run: |
+          set +e
+          python networks.py | tee networks.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "::error::networks.py passed. It is expected to fail on the"
+            echo "::error::mid-latitude case. Either the model changed or the"
+            echo "::error::result did; do not just delete this step."
+            exit 1
+          fi
+          if ! grep -q 'FAIL.*midlat' networks.txt; then
+            echo "::error::networks.py failed, but not on the mid-latitude check."
+            echo "::error::That is a different problem. See networks.txt."
+            exit 1
+          fi
+          grep -q 'midlat.*median gain  1.0' networks.txt \
+            || { echo "::error::mid-latitude gain is no longer 1.00x."; exit 1; }
+          echo "networks.py failed on the mid-latitude check, as documented."
+        shell: bash
+
+      - name: Derive and test the screening number
+        run: python theory.py | tee theory.txt
+        shell: bash
+
+      - name: Try to break the screening number
+        run: python generality.py | tee generality.txt
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-studies
+          path: |
+            robustness.txt
+            networks.txt
+            theory.txt
+            generality.txt
