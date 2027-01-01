@@ -33,6 +33,8 @@ jobs:
         run: python verify.py
       - name: Check the pass geometry against Skyfield and an independent SGP4
         run: python validate_geometry.py
+      - name: Why F=2 beats F=5 (71 s; the long studies are in verification.yml)
+        run: python phasing_mechanism.py
       - name: Price the ground segment
         run: python economics.py
       - name: Antennas versus sites
