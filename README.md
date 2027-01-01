@@ -380,6 +380,83 @@ recoverable and the measured benefit is exactly 1.00x, which `Pi=0.023` called. 
 14x. The constellations most exposed are those with fewest spacecraft per plane,
 which is the direction large constellations have moved.
 
+## Why `F=2` beats `F=5`: phase clustering is not visibility clustering
+
+`Pi` ranks the phasing factors correctly, but that is not an explanation, and
+the obvious mechanical story is wrong. With `T=12` in `P=6` planes the
+inter-plane offset is 30F degrees of mean anomaly, so satellite (plane `p`,
+slot `s`) sits at `MA = 30Fp + 180s`. That gives 12 distinct orbital phases at
+`F=1` and `F=5`, 6 at `F=2` and `F=4`, 4 at `F=3` and 2 at `F=0`. Measured at
+Svalbard, `F=5` does spread arrivals most evenly of any phasing (inter-arrival
+CoV 0.26) and `F=0` least (1.72) — and `F=5` still loses to `F=2`, whose CoV is
+0.45.
+
+`phasing_mechanism.py` tests this, 6 phasings x 6 orientations.
+
+| `F` | phases | arrival CoV | ground antenna busy | own antenna busy | median latency |
+|---|---|---|---|---|---|
+| 0 | 2 | 1.72 | 38.4% | 8.1% | 391.3 min |
+| 1 | 12 | 0.58 | 32.1% | 14.4% | 500.8 min |
+| **2** | 6 | 0.45 | **2.7%** | 22.7% | **79.2 min** |
+| 3 | 4 | 0.82 | 14.7% | 20.2% | 141.6 min |
+| 4 | 6 | 0.44 | 15.5% | 20.1% | 190.5 min |
+| 5 | 12 | **0.26** | 6.9% | 25.4% | 99.7 min |
+
+### A hypothesis, and its refutation
+
+The first explanation tried was that a collision is cheap and what costs
+latency is the wait after one: `F=2`'s paired satellites should collide *more*
+often and win anyway, because a rejected pass has a partner minutes away rather
+than an orbit away. Both halves failed.
+
+- `F=2` rejects **fewer** passes than `F=5` (26.4% against 33.3%), not more.
+- Median deferral does **not** order the outcome (Spearman +0.31), even though
+  `F=2`'s deferral really is 4x shorter (9.9 min against 39.5 min).
+
+The script keeps both measurements rather than deleting the dead hypothesis.
+
+### Rejections are not one thing
+
+`schedule_contacts` turns a pass away for three reasons, and two of them mean
+opposite things:
+
+- **the ground antenna is already busy.** A real loss: the data stays aboard.
+- **the spacecraft's own antenna is already busy.** Not a loss at all — the
+  spacecraft is busy *delivering* data. This is a symptom of abundance.
+- the pass is shorter than setup plus teardown, near-constant across phasings.
+
+Separated, they point in opposite directions:
+
+| predictor | Spearman vs median latency |
+|---|---|
+| arrival evenness at the busiest site | +0.49 |
+| median deferral after a rejection | +0.31 |
+| total rejection rate | +1.00 |
+| spacecraft's own antenna busy | **−0.89** |
+| ground antenna busy | **+0.94** |
+
+The total rejection rate ranks all six perfectly here, but that is partly luck:
+it sums two components of opposite sign. Ground-antenna contention is the one
+that means something.
+
+### The reason, in closed form
+
+`F=2` wins because it provokes 2.7% ground-antenna rejections against `F=5`'s
+6.9%. That follows from the Walker pattern itself, with no propagation: under
+`F=2` the satellites that share a mean anomaly sit in planes **exactly 180°
+apart in RAAN** — the same point in the orbit, on opposite sides of the Earth.
+All six pairs. They are never above the same ground station at the same time.
+
+So the clustering that arrival-evenness penalises is clustering in **phase**,
+not in **visibility**. `F=5` spreads all twelve into distinct phases, which is
+optimal as seen from one station and does nothing to stop satellites in
+different planes converging on the same high-latitude antenna.
+
+A practical consequence: **the spread of a constellation in mean anomaly is the
+wrong thing to optimise.** Two designs with identical phase spacing can differ
+several-fold in delivered latency depending on whether their co-phased
+satellites are antipodal.
+
 ## Checking the orbital mechanics against other people's code
 
 Every number above rests on this repository's own propagation and look angles, so
@@ -428,11 +505,16 @@ and it was on GitHub for a day. Fixed in `166ed0c`.
 8. **Everything is sun-synchronous and circular**, against subsets of one ground
    network. Inclined or eccentric constellations are untested, and the parity
    effect in particular may be specific to sun-synchronous geometry.
-9. **Why `F=2` beats `F=5` is unexplained.** Measured at Svalbard over three days,
-   `F=5` spreads arrivals most evenly (12 distinct mean anomalies, arrival-gap
-   CoV 0.26, minimum gap 2.2 min) and `F=2` much less so (6 mean anomalies, CoV
-   0.45) — yet `F=2` wins. Mean-anomaly uniformity is therefore not what the
-   scheduler rewards, and `Pi` gets the ranking right without explaining it.
+9. **The `F=2` mechanism is established for `T=12`, `P=6`, and not in general.**
+   The antipodal-pair argument is exact arithmetic on that Walker pattern, but
+   whether a co-phased pair is antipodal depends on `T`, `P` and `F` together.
+   Which `(T, P)` combinations admit an antipodal-pair phasing at all is an open
+   question, and the answer would say which constellations can get this for
+   free and which cannot.
+10. **`phasing_mechanism.py` replays the scheduler** to recover why each pass
+   was rejected, because `schedule_contacts` does not return the reason. Every
+   run asserts the replica matches the real scheduler on both accepted and
+   rejected counts, but it is still a duplicate that has to be kept in step.
 
 ## Reproduce the study on Linux
 
@@ -466,3 +548,4 @@ The [Linux study workflow](https://github.com/sallyrabbara/leo-downlink-latency/
 | `theory.py` | derives the screening number `Pi` and tests it against the measured benefit |
 | `generality.py` | tries to break `Pi` by varying fleet size, plane count, altitude and antenna count |
 | `validate_geometry.py` | checks propagation and look angles against Skyfield and pyorbital |
+| `phasing_mechanism.py` | why `F=2` beats `F=5`: splits rejections into ground-antenna and spacecraft-antenna contention; its own checks |
